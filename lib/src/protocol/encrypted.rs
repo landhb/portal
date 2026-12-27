@@ -106,7 +106,7 @@ impl EncryptedMessage {
             LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, key).or(Err(CryptoError))?);
 
         // Obtain the next nonce
-        state.nonce = nseq.next()?;
+        state.nonce = nseq.next_unique()?;
         let ring_nonce = Nonce::assume_unique_for_key(state.nonce);
 
         // Set the length
