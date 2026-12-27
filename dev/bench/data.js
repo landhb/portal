@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798396775704,
+  "lastUpdate": 1798396777414,
   "repoUrl": "https://github.com/landhb/portal",
   "entries": {
     "Mainline Benchmark Tracker": [
@@ -926,6 +926,42 @@ window.BENCHMARK_DATA = {
             "value": 88275823,
             "range": "± 382611",
             "unit": "ns/iter"
+          }
+        ]
+      }
+    ],
+    "Binary Size": [
+      {
+        "commit": {
+          "author": {
+            "email": "12598313+landhb@users.noreply.github.com",
+            "name": "Bradley Landherr",
+            "username": "landhb"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b8205fa4dcfe84c3656973e98e7694edf742931d",
+          "message": "Update CI/CD (#18)\n\n* Fix CI: run the build on main and compile the lib tests\n\nThe default branch is main, but the workflow only ran for master. The nonce\ntest still called NonceSequence::next, which is now next_unique.\n\n* Fix the Ring backend and test it in CI\n\nIt still called NonceSequence::next, so it did not compile. Also replace the\nunmaintained toolchain action.\n\n* Benchmark the handshake and a transfer through the relay\n\nGive each size in the receive benchmark its own stream. They shared one, so\nrunning a single size failed.\n\n* Fix the coverage and benchmark workflows\n\nThey only ran for master. Coverage also pinned a tarpaulin build that needs\nOpenSSL 1.1. Track the Ring backend and binary sizes too, and fail when a\nbenchmark fails instead of storing partial results.",
+          "timestamp": "2026-12-27T12:14:00-06:00",
+          "tree_id": "de8aa416f6dff1c15238bca95347f5f8d2c753b2",
+          "url": "https://github.com/landhb/portal/commit/b8205fa4dcfe84c3656973e98e7694edf742931d"
+        },
+        "date": 1798396777000,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "portal",
+            "value": 2910872,
+            "unit": "bytes"
+          },
+          {
+            "name": "portal-relay",
+            "value": 2190440,
+            "unit": "bytes"
           }
         ]
       }
