@@ -17,9 +17,9 @@
 {% endif %}
 
 {% if page.image %}
-<meta property="og:image" content="{{ site.url }}{{ page.image }}"/>
-<meta property="twitter:image" content="{{ site.url }}{{ page.image }}"/>
+<meta property="og:image" content="{{ site.url }}{{ site.baseurl }}{{ page.image }}"/>
+<meta property="twitter:image" content="{{ site.url }}{{ site.baseurl }}{{ page.image }}"/>
 {% else %}
-<meta property="og:image" content="{{ site.url }}{{ site.avatar }}"/>
-<meta property="twitter:image" content="{{ site.url }}{{ site.avatar }}"/>
+<meta property="og:image" content="{{ site.url }}{{ site.baseurl }}{{ site.avatar }}"/>
+<meta property="twitter:image" content="{{ site.url }}{{ site.baseurl }}{{ site.avatar }}"/>
 {% endif %}
