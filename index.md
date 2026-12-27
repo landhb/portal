@@ -8,13 +8,13 @@ layout: default
 ## Features
 
 - Transfer files to any peer as long as both can connect to the same portal relay
-- Optional Ring backend for Chacha20-Poly1305 (default is RustCrypto)
-- Library to programatically interact via the portal protocol
-- Linux, MacOS, and Windows client support
+- Optional Ring backend for Chacha20-Poly1305 (default is RustCrypto). It does not compile in the published 0.5.0, so it needs a build from `main`
+- Library to programmatically interact via the portal protocol
+- Linux, macOS, and Windows client support. The relay runs on Linux
 
 ### CLI Application
 
-Easily transfer multiple files or directories via CLI:
+Easily transfer multiple files via CLI. For a directory, the files directly in it are sent, but not its subdirectories:
 
 ```sh
 portal send /etc/passwd ./files/
@@ -31,18 +31,24 @@ Note: The default relay is `portal-relay.landhb.dev`. Your peer must connect to 
 
 ### Performance & Benchmarks
 
-Currently only the performance of `Portal::send_file` and `Portal::recv_file` are tracked automatically for various file sizes. The benchmarks for the `master` branch can be found [here](bench/).
+Every change to the `main` branch is benchmarked automatically. The [benchmark page](bench/) shows the results over time for:
 
-In the future we'd like to compare the RustCrypto Chacha20-Poly1305 implementation versus Ring's implementation. Initial tests seemed to show Ring's may be faster. Currently a significant amount of time is spent encrypting/decrypting, as shown below in the flamegraph collected from sending a 366MB file (clicking on the svg will allow you to interactively explore it):
+- Sending (encrypting) and receiving (decrypting) files of 100 kB to 500 MB
+- The same for 1 MB and 100 MB with the Ring backend instead of RustCrypto
+- A whole transfer through a relay
+- The handshake that agrees on a key
+- The size of the client and relay binaries
 
-<a href="./images/send_flamegraph.svg"><img src="./images/send_flamegraph.svg"></a>
+Most of the time goes into encryption. This flamegraph is from April 2022, when a 366 MB file was sent with the RustCrypto backend. Click it to explore it interactively:
+
+<a href="./images/send_flamegraph.svg"><img src="./images/send_flamegraph.svg" alt="Flamegraph of sending a file, April 2022"></a>
 
 ### Library
 
-The library crate enables a user to programatically: 
+The library crate enables a user to programmatically:
 
 - Create/serialize/deserialize Portal request/response messages.
-- Negoticate a symmetric key with a peer using [SPAKE2](https://docs.rs/spake2/0.2.0/spake2) 
+- Negotiate a symmetric key with a peer using [SPAKE2](https://docs.rs/spake2/0.3.1/spake2) 
 - Encrypt files with [Chacha20-Poly1305](https://blog.cloudflare.com/it-takes-two-to-chacha-poly/) using either the [RustCrypto](https://docs.rs/chacha20poly1305) implementation or [Ring's](https://briansmith.org/rustdoc/ring/aead/index.html)
 - Send/receive files through a Portal relay
 
@@ -95,9 +101,9 @@ fn my_send() -> Result<(), Box<dyn Error>> {
 
 [//]: # (badges)
 [license-badge]: https://img.shields.io/badge/license-MIT/Apache--2.0-lightgray.svg?style=flat-square
-[license]: #license
+[license]: https://github.com/landhb/portal#readme
 [rust-version-badge]: https://img.shields.io/badge/rust-latest%20stable-blue.svg?style=flat-square
-[rust-version]: #rust-version-policy
+[rust-version]: https://www.rust-lang.org/
 
 [cargo-badge-relay]: https://img.shields.io/crates/v/portal-relay.svg?style=flat-square&label=portal-relay
 [cargo-relay]: https://crates.io/crates/portal-relay
@@ -114,5 +120,5 @@ fn my_send() -> Result<(), Box<dyn Error>> {
 [codecov]: https://img.shields.io/codecov/c/github/landhb/portal?style=flat-square
 [codecov-url]: https://codecov.io/gh/landhb/portal
 
-[build]: https://img.shields.io/github/workflow/status/landhb/portal/Build/master?style=flat-square
+[build]: https://img.shields.io/github/actions/workflow/status/landhb/portal/build.yml?branch=main&style=flat-square
 [build-url]: https://github.com/landhb/portal/actions?query=workflow%3ABuild

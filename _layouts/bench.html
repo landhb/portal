@@ -1,279 +1,252 @@
-<!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, minimum-scale=1.0, initial-scale=1, user-scalable=yes" />
-    <style>
-      html {
-        font-family: BlinkMacSystemFont,-apple-system,"Segoe UI",Roboto,Oxygen,Ubuntu,Cantarell,"Fira Sans","Droid Sans","Helvetica Neue",Helvetica,Arial,sans-serif;
-        -webkit-font-smoothing: antialiased;
-        background-color: #fff;
-        font-size: 16px;
-      }
-      body {
-        color: #4a4a4a;
-        margin: 8px;
-        font-size: 1em;
-        font-weight: 400;
-      }
-      header {
-        margin-bottom: 8px;
-        display: flex;
-        flex-direction: column;
-      }
-      main {
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-      }
-      a {
-        color: #3273dc;
-        cursor: pointer;
-        text-decoration: none;
-      }
-      a:hover {
-        color: #000;
-      }
-      button {
-        color: #fff;
-        background-color: #3298dc;
-        border-color: transparent;
-        cursor: pointer;
-        text-align: center;
-      }
-      button:hover {
-        background-color: #2793da;
-        flex: none;
-      }
-      .spacer {
-        flex: auto;
-      }
-      .small {
-        font-size: 0.75rem;
-      }
-      footer {
-        margin-top: 16px;
-        display: flex;
-        align-items: center;
-      }
-      .header-label {
-        margin-right: 4px;
-      }
-      .benchmark-set {
-        margin: 8px 0;
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-      }
-      .benchmark-title {
-        font-size: 3rem;
-        font-weight: 600;
-        word-break: break-word;
-        text-align: center;
-      }
-      .benchmark-graphs {
-        display: flex;
-        flex-direction: row;
-        justify-content: space-around;
-        align-items: center;
-        flex-wrap: wrap;
-        width: 100%;
-      }
-      .benchmark-chart {
-        max-width: 1000px;
-      }
-    </style>
-    <title>Benchmarks</title>
-  </head>
+---
+layout: default
+---
+<style>
+  .bench {
+    --line: #ddd;
+    --ink: #222;
+    --muted: #666;
+    --rustcrypto: #257de0;
+    --ring: #f47230;
+  }
+  .bench h2 { text-align: left; margin-bottom: 0; }
+  .bench .scroll { overflow-x: auto; }
+  .bench table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  .bench td.num, .bench th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .bench .muted { color: var(--muted); font-size: 14px; }
+  .bench .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin: 15px 0; }
+  .bench figure { margin: 0; position: relative; }
+  .bench figcaption { font-weight: bold; font-size: 16px; }
+  .bench figcaption span { font-weight: normal; color: var(--muted); font-size: 14px; }
+  .bench svg { display: block; width: 100%; height: auto; }
+  .bench svg text { font-size: 12px; fill: var(--muted); }
+  .bench svg:focus-visible { outline: 2px solid var(--rustcrypto); }
+  .bench .key { display: inline-block; width: 16px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+  .bench .legend span + span { margin-left: 16px; }
+  .bench .tip { position: absolute; top: 28px; z-index: 1; background: #fff; border: 1px solid var(--line); padding: 6px 10px; font-size: 13px; line-height: 1.4; pointer-events: none; max-width: 220px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
+</style>
 
-  <body>
-    <header id="header">
-      <div class="header-item">
-        <strong class="header-label">Last Update:</strong>
-        <span id="last-update"></span>
-      </div>
-      <div class="header-item">
-        <strong class="header-label">Repository:</strong>
-        <a id="repository-link" rel="noopener"></a>
-      </div>
-    </header>
-    <main id="main"></main>
-    <footer>
-      <button id="dl-button">Download data as JSON</button>
-      <div class="spacer"></div>
-      <div class="small">Powered by <a rel="noopener" href="https://github.com/marketplace/actions/continuous-benchmark">github-action-benchmark</a></div>
-    </footer>
+<article class="page bench">
+  <h1>{{ page.title }}</h1>
+  {{ content }}
+  <p id="updated" class="muted"></p>
+  <noscript>The results need JavaScript. The raw data is in <a href="{{ site.baseurl }}/dev/bench/data.js">data.js</a>.</noscript>
+  <div id="results"></div>
+  <p><a id="download" download="benchmark_data.json">Download all results as JSON</a></p>
+</article>
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@2.9.2/dist/Chart.min.js"></script>
-    <script src="/portal/dev/bench/data.js"></script>
-    <script id="main-script">
-      'use strict';
-      (function() {
-        // Colors from https://github.com/github/linguist/blob/master/lib/linguist/languages.yml
-        const toolColors = {
-          cargo: '#dea584',
-          go: '#00add8',
-          benchmarkjs: '#f1e05a',
-          pytest: '#3572a5',
-          googlecpp: '#f34b7d',
-          catch2: '#f34b7d',
-          julia: '#a270ba',
-          benchmarkdotnet: '#178600',
-          customBiggerIsBetter: '#38ff38',
-          customSmallerIsBetter: '#ff3838',
-          _: '#333333'
-        };
+<script src="{{ site.baseurl }}/dev/bench/data.js"></script>
+<script>
+  'use strict';
+  (function () {
+    // The names are set in .github/workflows/baseline-benchmark.yml and in the benches
+    const MAIN = 'Mainline Benchmark Tracker';
+    const RING = 'Ring Backend';
+    const SIZE = 'Binary Size';
+    const BYTES = { '100k': 1e5, '1M': 1e6, '100M': 1e8, '500M': 5e8 };
+    const LABEL = { '100k': '100 kB', '1M': '1 MB', '100M': '100 MB', '500M': '500 MB' };
 
-        function init() {
-          function collectBenchesPerTestCase(entries) {
-            const map = new Map();
-            for (const entry of entries) {
-              const {commit, date, tool, benches} = entry;
-              for (const bench of benches) {
-                const result = { commit, date, tool, bench };
-                const arr = map.get(bench.name);
-                if (arr === undefined) {
-                  map.set(bench.name, [result]);
-                } else {
-                  arr.push(result);
-                }
-              }
-            }
-            return map;
-          }
+    const data = window.BENCHMARK_DATA;
+    const root = document.getElementById('results');
+    if (!data) {
+      root.textContent = 'The results could not be loaded.';
+      return;
+    }
 
-          const data = window.BENCHMARK_DATA;
+    function el(parent, tag, props, text) {
+      const e = document.createElement(tag);
+      Object.assign(e, props);
+      if (text !== undefined) e.textContent = text;
+      parent.appendChild(e);
+      return e;
+    }
+    function svgEl(parent, tag, attrs, text) {
+      const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      if (text !== undefined) e.textContent = text;
+      parent.appendChild(e);
+      return e;
+    }
+    const day = c => new Date(c.timestamp).toISOString().slice(0, 10);
+    const round = v => (v >= 100 ? Math.round(v).toLocaleString('en') : v.toFixed(v >= 10 ? 1 : 2));
 
-          // Render header
-          document.getElementById('last-update').textContent = new Date(data.lastUpdate).toString();
-          const repoLink = document.getElementById('repository-link');
-          repoLink.href = data.repoUrl;
-          repoLink.textContent = data.repoUrl;
+    // One result per commit, for the benchmark whose name ends in `name`
+    function series(suite, name, convert) {
+      const out = [];
+      for (const entry of data.entries[suite] || []) {
+        const bench = entry.benches.find(b => b.name === name || b.name === 'larger-files/' + name);
+        if (bench) out.push({ commit: entry.commit, value: convert(bench.value) });
+      }
+      return out;
+    }
+    // Criterion reports ns per run: bytes / ns * 1000 = MB/s
+    const speed = size => ns => (BYTES[size] / ns) * 1000;
 
-          // Render footer
-          document.getElementById('dl-button').onclick = () => {
-            const dataUrl = 'data:,' + JSON.stringify(data, null, 2);
-            const a = document.createElement('a');
-            a.href = dataUrl;
-            a.download = 'benchmark_data.json';
-            a.click();
-          };
+    function niceMax(v) {
+      const step = Math.pow(10, Math.floor(Math.log10(v)));
+      return [1, 2, 4, 5, 10].map(m => m * step).find(m => m >= v);
+    }
 
-          // Prepare data points for charts
-          return Object.keys(data.entries).map(name => ({
-            name,
-            dataSet: collectBenchesPerTestCase(data.entries[name]),
-          }));
+    function chart(parent, title, unit, lines, sharedMax) {
+      lines = lines.filter(l => l.points.length);
+      if (!lines.length) return;
+      // Commits in order, with every series on the same axis
+      const commits = [];
+      for (const e of data.entries[MAIN].concat(data.entries[RING] || [], data.entries[SIZE] || [])) {
+        if (lines.some(l => l.points.some(p => p.commit.id === e.commit.id)) && !commits.some(c => c.id === e.commit.id)) commits.push(e.commit);
+      }
+      const max = sharedMax || niceMax(Math.max(...lines.flatMap(l => l.points.map(p => p.value))));
+      const W = 340, H = 190, L = 44, R = 12, T = 10, B = 26;
+      const x = i => (commits.length === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (commits.length - 1));
+      const y = v => T + (1 - v / max) * (H - T - B);
+
+      const fig = el(parent, 'figure', {});
+      const cap = el(fig, 'figcaption', {}, title + ' ');
+      el(cap, 'span', {}, unit);
+      const svg = svgEl(fig, 'svg', { viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: 'img', 'aria-label': `${title} in ${unit}. The table above has the latest value; arrow keys read each commit.` });
+      for (const f of [0, 0.5, 1]) {
+        svgEl(svg, 'line', { x1: L, x2: W - R, y1: y(f * max), y2: y(f * max), stroke: '#ddd' });
+        svgEl(svg, 'text', { x: L - 6, y: y(f * max) + 4, 'text-anchor': 'end' }, (f * max).toLocaleString('en'));
+      }
+      svgEl(svg, 'text', { x: commits.length === 1 ? x(0) : L, y: H - 6, 'text-anchor': commits.length === 1 ? 'middle' : 'start' }, day(commits[0]));
+      if (commits.length > 1) svgEl(svg, 'text', { x: W - R, y: H - 6, 'text-anchor': 'end' }, day(commits[commits.length - 1]));
+
+      // Runs more than a year apart are not comparable: mark it, and break the line
+      const gap = i => i > 0 && new Date(commits[i].timestamp) - new Date(commits[i - 1].timestamp) > 365 * 864e5;
+      commits.forEach((c, i) => {
+        if (gap(i)) {
+          const m = (x(i - 1) + x(i)) / 2;
+          svgEl(svg, 'line', { x1: m, x2: m, y1: T, y2: H - B, stroke: '#999', 'stroke-dasharray': '3 3' });
         }
+      });
+      for (const l of lines) {
+        const at = commits.map(c => l.points.find(p => p.commit.id === c.id));
+        let d = '', pen = false;
+        at.forEach((p, i) => {
+          if (!p) { pen = false; return; }
+          d += `${pen && !gap(i) ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`;
+          pen = true;
+        });
+        svgEl(svg, 'path', { d, fill: 'none', style: `stroke: var(${l.color})`, 'stroke-width': 2 });
+        at.forEach((p, i) => p && svgEl(svg, 'circle', { cx: x(i), cy: y(p.value), r: 4, stroke: '#fff', 'stroke-width': 2, style: `fill: var(${l.color})` }));
+      }
 
-        function renderAllChars(dataSets) {
-
-          function renderGraph(parent, name, dataset) {
-            const canvas = document.createElement('canvas');
-            canvas.className = 'benchmark-chart';
-            parent.appendChild(canvas);
-
-            const color = toolColors[dataset.length > 0 ? dataset[0].tool : '_'];
-            const data = {
-              labels: dataset.map(d => d.commit.id.slice(0, 7)),
-              datasets: [
-                {
-                  label: name,
-                  data: dataset.map(d => d.bench.value),
-                  borderColor: color,
-                  backgroundColor: color + '60', // Add alpha for #rrggbbaa
-                }
-              ],
-            };
-            const options = {
-              scales: {
-                xAxes: [
-                  {
-                    scaleLabel: {
-                      display: true,
-                      labelString: 'commit',
-                    },
-                  }
-                ],
-                yAxes: [
-                  {
-                    scaleLabel: {
-                      display: true,
-                      labelString: dataset.length > 0 ? dataset[0].bench.unit : '',
-                    },
-                    ticks: {
-                      beginAtZero: true,
-                    }
-                  }
-                ],
-              },
-              tooltips: {
-                callbacks: {
-                  afterTitle: items => {
-                    const {index} = items[0];
-                    const data = dataset[index];
-                    return '\n' + data.commit.message + '\n\n' + data.commit.timestamp + ' committed by @' + data.commit.committer.username + '\n';
-                  },
-                  label: item => {
-                    let label = item.value;
-                    const { range, unit } = dataset[item.index].bench;
-                    label += ' ' + unit;
-                    if (range) {
-                      label += ' (' + range + ')';
-                    }
-                    return label;
-                  },
-                  afterLabel: item => {
-                    const { extra } = dataset[item.index].bench;
-                    return extra ? '\n' + extra : '';
-                  }
-                }
-              },
-              onClick: (_mouseEvent, activeElems) => {
-                if (activeElems.length === 0) {
-                  return;
-                }
-                // XXX: Undocumented. How can we know the index?
-                const index = activeElems[0]._index;
-                const url = dataset[index].commit.url;
-                window.open(url, '_blank');
-              },
-            };
-
-            new Chart(canvas, {
-              type: 'line',
-              data,
-              options,
-            });
-          }
-
-          function renderBenchSet(name, benchSet, main) {
-            const setElem = document.createElement('div');
-            setElem.className = 'benchmark-set';
-            main.appendChild(setElem);
-
-            const nameElem = document.createElement('h1');
-            nameElem.className = 'benchmark-title';
-            nameElem.textContent = name;
-            setElem.appendChild(nameElem);
-
-            const graphsElem = document.createElement('div');
-            graphsElem.className = 'benchmark-graphs';
-            setElem.appendChild(graphsElem);
-
-            for (const [benchName, benches] of benchSet.entries()) {
-              renderGraph(graphsElem, benchName, benches)
-            }
-          }
-
-          const main = document.getElementById('main');
-          for (const {name, dataSet} of dataSets) {
-            renderBenchSet(name, dataSet, main);
-          }
+      const hair = svgEl(svg, 'line', { y1: T, y2: H - B, stroke: '#666', visibility: 'hidden' });
+      const tip = el(fig, 'div', { className: 'tip', hidden: true });
+      tip.setAttribute('role', 'status');
+      let current = commits.length;
+      function show(i) {
+        current = i;
+        hair.setAttribute('x1', x(i));
+        hair.setAttribute('x2', x(i));
+        hair.setAttribute('visibility', 'visible');
+        tip.textContent = '';
+        for (const l of lines) {
+          const p = l.points.find(q => q.commit.id === commits[i].id);
+          if (!p) continue;
+          const row = el(tip, 'div', {});
+          el(row, 'span', { className: 'key' }).style.borderColor = `var(${l.color})`;
+          el(row, 'strong', {}, `${round(p.value)} ${unit}`);
+          if (l.name) row.append(' ' + l.name);
         }
+        el(tip, 'div', { className: 'muted' }, `${day(commits[i])} · ${commits[i].id.slice(0, 7)}`);
+        el(tip, 'div', {}, commits[i].message.split('\n')[0]);
+        tip.hidden = false;
+        const right = x(i) > W / 2;
+        tip.style.left = right ? 'auto' : `${(x(i) / W) * 100 + 3}%`;
+        tip.style.right = right ? `${(1 - x(i) / W) * 100 + 3}%` : 'auto';
+      }
+      function hide() {
+        tip.hidden = true;
+        hair.setAttribute('visibility', 'hidden');
+      }
+      svg.addEventListener('pointermove', e => {
+        const box = svg.getBoundingClientRect();
+        const px = ((e.clientX - box.left) / box.width) * W;
+        let best = 0;
+        commits.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i; });
+        show(best);
+      });
+      svg.addEventListener('pointerleave', hide);
+      svg.addEventListener('blur', hide);
+      svg.addEventListener('keydown', e => {
+        const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (!move) return;
+        e.preventDefault();
+        show(Math.min(commits.length - 1, Math.max(0, current + move)));
+      });
+    }
 
-        renderAllChars(init()); // Start
-      })();
-    </script>
-  </body>
-</html>
+    const speeds = [];
+    for (const size of ['100k', '1M', '100M', '500M']) {
+      for (const [title, name] of [['Send', 'encrypt & send '], ['Receive', 'receive & decrypt ']]) {
+        speeds.push({
+          size, title: `${title} ${LABEL[size]}`,
+          rust: series(MAIN, name + size, speed(size)),
+          ring: series(RING, name + size, speed(size)),
+        });
+      }
+    }
+    const others = [
+      { title: 'Transfer 100 MB through a relay', unit: 'MB/s', points: series(MAIN, 'relay/transfer 100M', speed('100M')) },
+      { title: 'Handshake', unit: 'ms', points: series(MAIN, 'handshake', ns => ns / 1e6) },
+      { title: 'Client binary size', unit: 'MB', points: series(SIZE, 'portal', b => b / 1e6) },
+      { title: 'Relay binary size', unit: 'MB', points: series(SIZE, 'portal-relay', b => b / 1e6) },
+    ].filter(o => o.points.length);
+
+    // Latest results. Each value is from the newest commit, or left empty.
+    const newest = data.entries[MAIN][data.entries[MAIN].length - 1].commit;
+    const latest = points => {
+      const p = points[points.length - 1];
+      return p && p.commit.id === newest.id ? p.value : undefined;
+    };
+    const updated = document.getElementById('updated');
+    updated.append('Latest results: commit ');
+    el(updated, 'a', { href: newest.url }, newest.id.slice(0, 7));
+    updated.append(` from ${day(newest)}, measured on ${new Date(data.lastUpdate).toISOString().slice(0, 10)}.`);
+
+    function table(parent, head, rows) {
+      const t = el(el(parent, 'div', { className: 'scroll' }), 'table', {});
+      const tr = el(el(t, 'thead', {}), 'tr', {});
+      head.forEach((h, i) => el(tr, 'th', { className: i ? 'num' : '', scope: 'col' }, h));
+      const body = el(t, 'tbody', {});
+      for (const row of rows) {
+        const r = el(body, 'tr', {});
+        row.forEach((c, i) => el(r, 'td', { className: i ? 'num' : '' }, c));
+      }
+    }
+
+    const hasRing = speeds.some(s => s.ring.length);
+    const show = v => (v === undefined ? '–' : round(v));
+    el(root, 'h2', {}, 'Send and receive speed');
+    table(root, ['MB/s'].concat(hasRing ? ['RustCrypto (default)', 'Ring'] : ['RustCrypto (default)']),
+      speeds.map(s => [s.title, show(latest(s.rust))].concat(hasRing ? [show(latest(s.ring))] : [])));
+    if (hasRing) {
+      const legend = el(root, 'p', { className: 'legend muted' });
+      for (const [name, color] of [['RustCrypto', '--rustcrypto'], ['Ring', '--ring']]) {
+        const item = el(legend, 'span', {});
+        el(item, 'span', { className: 'key' }).style.borderColor = `var(${color})`;
+        item.append(name);
+      }
+    }
+    // One scale for all, so that the charts can be compared
+    const all = speeds.flatMap(s => s.rust.concat(s.ring)).map(p => p.value);
+    const grid = el(root, 'div', { className: 'grid' });
+    for (const s of speeds) {
+      chart(grid, s.title, 'MB/s', [
+        { name: 'RustCrypto', color: '--rustcrypto', points: s.rust },
+        { name: 'Ring', color: '--ring', points: s.ring },
+      ], niceMax(Math.max(...all)));
+    }
+
+    if (others.length) {
+      el(root, 'h2', {}, 'Other measurements');
+      table(root, ['', 'Latest'], others.map(o => [o.title, latest(o.points) === undefined ? '–' : `${round(latest(o.points))} ${o.unit}`]));
+      const g = el(root, 'div', { className: 'grid' });
+      for (const o of others) chart(g, o.title, o.unit, [{ color: '--rustcrypto', points: o.points }]);
+    }
+
+    document.getElementById('download').href =
+      URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  })();
+</script>
