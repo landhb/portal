@@ -54,9 +54,14 @@ fn setup() -> (Portal, Portal) {
     (sender, receiver)
 }
 
-/// Create a file of size, tempdir must live longer
-/// since it is removed once it is dropped
-fn send_file(sender: &mut Portal, stream: &mut MockTcpStream, dir: &TempDir, size: u64) {
+/// Create a file of size & return a stream that holds it encrypted.
+/// Tempdir must live longer since it is removed once it is dropped
+fn send_file(sender: &mut Portal, dir: &TempDir, size: u64) -> MockTcpStream {
+    // Fake TCP stream
+    let mut stream = MockTcpStream {
+        inner: MockStream::new(),
+    };
+
     let file_path = dir.path().join("testfile.raw");
     let file_path_str = Path::new(file_path.to_str().unwrap()).to_path_buf();
     let mut tmp_file = File::create(file_path).unwrap();
@@ -67,17 +72,13 @@ fn send_file(sender: &mut Portal, stream: &mut MockTcpStream, dir: &TempDir, siz
 
     // encrypt & send the file
     let total_size = sender
-        .send_file(stream, &file_path_str, NO_PROGRESS_CALLBACK)
+        .send_file(&mut stream, &file_path_str, NO_PROGRESS_CALLBACK)
         .unwrap();
     assert_eq!(total_size, size as usize);
+    stream
 }
 
 fn bench_file_receiver(c: &mut Criterion) {
-    // Fake TCP stream
-    let mut stream = MockTcpStream {
-        inner: MockStream::new(),
-    };
-
     // Init receiver
     let (mut sender, mut receiver) = setup();
 
@@ -87,14 +88,13 @@ fn bench_file_receiver(c: &mut Criterion) {
 
     // Benchmark creating the file and downloading the data
     // + the decryption. 100k
-    send_file(&mut sender, &mut stream, &tmp_dir, 100_000);
-    let backup = stream.clone();
+    let backup = send_file(&mut sender, &tmp_dir, 100_000);
     c.bench_function("receive & decrypt 100k", |b| {
         b.iter_custom(|iters| {
             let mut total_time = Duration::ZERO;
             for _i in 0..iters {
                 // Each iteration must have a new stream to consume
-                stream = backup.clone();
+                let mut stream = backup.clone();
 
                 // Begin timing after the setup is done
                 let start = Instant::now();
@@ -113,14 +113,13 @@ fn bench_file_receiver(c: &mut Criterion) {
     });
 
     // 1M
-    send_file(&mut sender, &mut stream, &tmp_dir, 1_000_000);
-    let backup = stream.clone();
+    let backup = send_file(&mut sender, &tmp_dir, 1_000_000);
     c.bench_function("receive & decrypt 1M", |b| {
         b.iter_custom(|iters| {
             let mut total_time = Duration::ZERO;
             for _i in 0..iters {
                 // Each iteration must have a new stream to consume
-                stream = backup.clone();
+                let mut stream = backup.clone();
 
                 // Begin timing after the setup is done
                 let start = Instant::now();
@@ -145,14 +144,13 @@ fn bench_file_receiver(c: &mut Criterion) {
     group.sample_size(10);
 
     // 100M
-    send_file(&mut sender, &mut stream, &tmp_dir, 100_000_000);
-    let backup = stream.clone();
+    let backup = send_file(&mut sender, &tmp_dir, 100_000_000);
     group.bench_function("receive & decrypt 100M", |b| {
         b.iter_custom(|iters| {
             let mut total_time = Duration::ZERO;
             for _i in 0..iters {
                 // Each iteration must have a new stream to consume
-                stream = backup.clone();
+                let mut stream = backup.clone();
 
                 // Begin timing after the setup is done
                 let start = Instant::now();
@@ -171,14 +169,13 @@ fn bench_file_receiver(c: &mut Criterion) {
     });
 
     // 500M
-    send_file(&mut sender, &mut stream, &tmp_dir, 500_000_000);
-    let backup = stream.clone();
+    let backup = send_file(&mut sender, &tmp_dir, 500_000_000);
     group.bench_function("receive & decrypt 500M", |b| {
         b.iter_custom(|iters| {
             let mut total_time = Duration::ZERO;
             for _i in 0..iters {
                 // Each iteration must have a new stream to consume
-                stream = backup.clone();
+                let mut stream = backup.clone();
 
                 // Begin timing after the setup is done
                 let start = Instant::now();

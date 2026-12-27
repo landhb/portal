@@ -21,6 +21,10 @@ name="portal-relay"
 path="src/main.rs"
 bench = false
 
+[[bench]]
+name = "transfer"
+harness = false
+
 [dependencies]
 portal-lib = {path = "../lib",version = "0.5.0"}
 mio = "0.6.22" 
@@ -33,3 +37,10 @@ structopt = { version = "0.3", default-features = false }
 mio-extras = "2.0.6"
 env_logger = "0.9.0"
 log = "0.4.14"
+
+# ---------------------------------------------------
+# Dependencies only used for running benchmarks
+# ---------------------------------------------------
+[dev-dependencies]
+tempdir = "0.3"
+criterion = {version = "0.3", features = ["html_reports"]}

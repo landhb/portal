@@ -2,26 +2,71 @@ name: Mainline Benchmark Tracker
 on:
   push:
     branches:
-      - master
+      - main
 
 permissions:
   contents: write
-  deployments: write
+
+# Each run pushes to gh-pages, so do not let two runs overlap
+concurrency:
+  group: mainline-benchmark
+
+defaults:
+  run:
+    # Unlike the default shell, this one also fails if a command before a pipe fails
+    shell: bash
 
 jobs:
   benchmark:
     name: mainline performance results
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+
       - name: Run benchmark
         run: cargo bench -- --output-format bencher | tee output.txt
 
+      # Only two sizes, since the larger ones take minutes each
+      - name: Run benchmark with the Ring backend
+        run: >
+          cargo bench -p portal-lib --features ring-backend --bench sending --bench receiving
+          -- --output-format bencher '1(00)?M$' | tee output-ring.txt
+
+      - name: Measure binary sizes
+        run: |
+          cargo build --release
+          strip -o portal target/release/portal
+          strip -o portal-relay target/release/portal-relay
+          jq -n --argjson client "$(stat -c %s portal)" --argjson relay "$(stat -c %s portal-relay)" \
+            '[{name: "portal", unit: "bytes", value: $client},
+              {name: "portal-relay", unit: "bytes", value: $relay}]' | tee sizes.json
+
+      # The names below are the keys of the data on the gh-pages branch.
+      # Renaming one starts a new history.
       - name: Store benchmark result
         uses: benchmark-action/github-action-benchmark@v1
         with:
-            name: Mainline Benchmark Tracker
-            tool: 'cargo'
-            output-file-path: output.txt
-            github-token: ${{ secrets.GITHUB_TOKEN }}
-            auto-push: true
+          name: Mainline Benchmark Tracker
+          tool: 'cargo'
+          output-file-path: output.txt
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          auto-push: true
+
+      - name: Store Ring benchmark result
+        uses: benchmark-action/github-action-benchmark@v1
+        with:
+          name: Ring Backend
+          tool: 'cargo'
+          output-file-path: output-ring.txt
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          auto-push: true
+
+      - name: Store binary sizes
+        uses: benchmark-action/github-action-benchmark@v1
+        with:
+          name: Binary Size
+          tool: 'customSmallerIsBetter'
+          output-file-path: sizes.json
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          auto-push: true
