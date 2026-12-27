@@ -172,3 +172,16 @@ pub fn drain_pipe(endpoint: &Endpoint) -> Result<bool, Box<dyn Error>> {
 
     Ok(false)
 }
+
+/**
+ * Check if the pipe still holds data destined for an Endpoint
+ */
+pub fn has_pending(endpoint: &Endpoint) -> bool {
+    let mut available: libc::c_int = 0;
+    match &endpoint.peer_reader {
+        Some(reader) => unsafe {
+            libc::ioctl(reader.as_raw_fd(), libc::FIONREAD, &mut available) == 0 && available > 0
+        },
+        None => false,
+    }
+}

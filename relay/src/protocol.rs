@@ -1,5 +1,5 @@
 use mio::net::TcpStream;
-use mio::Token;
+use mio::{Ready, Token};
 use os_pipe::pipe;
 use portal_lib::errors::PortalError;
 use portal_lib::protocol::{ConnectMessage, PortalMessage};
@@ -104,6 +104,7 @@ pub fn register(
                 peer_reader: old_reader,
                 peer_writer: Some(writer2), //None,
                 has_peer: true,
+                interest: Ready::empty(),
                 time_added: SystemTime::now(),
             };
 
@@ -153,6 +154,7 @@ pub fn register(
                 peer_writer: Some(writer),
                 peer_reader: Some(reader),
                 has_peer: false,
+                interest: Ready::empty(),
                 time_added: SystemTime::now(),
             };
 

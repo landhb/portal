@@ -54,6 +54,7 @@ pub struct Endpoint {
     peer_writer: Option<PipeWriter>,
     peer_reader: Option<PipeReader>,
     has_peer: bool,
+    interest: Ready, // the events we currently ask the kernel for
     time_added: SystemTime,
 }
 
@@ -96,6 +97,38 @@ fn daemonize() -> Result<(), Box<dyn Error>> {
         .stderr(stderr); // Redirect stderr to `/tmp/relay.err`.
 
     Ok(daemonize.start()?)
+}
+
+/// Ask only for events that can be acted on. While data for the peer is stuck in
+/// the pipe we stop reading from this endpoint, and instead wait for the peer to
+/// become writable. Otherwise the unread data would wake us up in a busy loop.
+fn update_interest(
+    poll: &Poll,
+    token: Token,
+    endpoint: &mut Endpoint,
+    peer: &Endpoint,
+) -> std::io::Result<()> {
+    let mut interest = Ready::empty();
+    if !handlers::has_pending(peer) {
+        interest |= Ready::readable();
+    }
+    if handlers::has_pending(endpoint) {
+        interest |= Ready::writable();
+    }
+    if interest == endpoint.interest {
+        return Ok(());
+    }
+
+    // The kernel always reports hangups. Report them once while paused, they
+    // are handled when reading resumes.
+    let opts = if interest.is_empty() {
+        PollOpt::edge()
+    } else {
+        PollOpt::level()
+    };
+    poll.reregister(&endpoint.stream, token, interest, opts)?;
+    endpoint.interest = interest;
+    Ok(())
 }
 
 // increment the polling token by one
@@ -216,14 +249,30 @@ fn main() -> Result<(), Box<dyn Error>> {
                         poll.register(
                             &pair.sender.stream,
                             pair.sender_token,
-                            Ready::readable() | Ready::writable(),
-                            PollOpt::edge(),
+                            Ready::readable(),
+                            PollOpt::level(),
                         )?;
                         poll.register(
                             &pair.receiver.stream,
                             pair.receiver_token,
                             Ready::readable(),
                             PollOpt::level(),
+                        )?;
+                        pair.sender.interest = Ready::readable();
+                        pair.receiver.interest = Ready::readable();
+
+                        // Both pipes already hold the initial messages
+                        update_interest(
+                            &poll,
+                            pair.sender_token,
+                            &mut pair.sender,
+                            &pair.receiver,
+                        )?;
+                        update_interest(
+                            &poll,
+                            pair.receiver_token,
+                            &mut pair.receiver,
+                            &pair.sender,
                         )?;
 
                         id_lookup
@@ -281,13 +330,19 @@ fn main() -> Result<(), Box<dyn Error>> {
                     drop(lookup);
 
                     // determine which Endpoint triggered the event
-                    let (side, endpoint, peer) = match token {
-                        x if x == pair.sender_token => {
-                            (Direction::Sender, &mut pair.sender, &mut pair.receiver)
-                        }
-                        x if x == pair.receiver_token => {
-                            (Direction::Receiver, &mut pair.receiver, &mut pair.sender)
-                        }
+                    let (side, endpoint, peer, peer_token) = match token {
+                        x if x == pair.sender_token => (
+                            Direction::Sender,
+                            &mut pair.sender,
+                            &mut pair.receiver,
+                            pair.receiver_token,
+                        ),
+                        x if x == pair.receiver_token => (
+                            Direction::Receiver,
+                            &mut pair.receiver,
+                            &mut pair.sender,
+                            pair.sender_token,
+                        ),
                         _ => {
                             continue;
                         }
@@ -304,18 +359,13 @@ fn main() -> Result<(), Box<dyn Error>> {
 
                     // if we got a writable event, then there is pending data in the intermediary pipe
                     if event.readiness().is_writable() {
-                        done = handlers::drain_pipe(endpoint)?;
+                        done |= handlers::drain_pipe(endpoint)?;
+                    }
 
-                        // Turn off writable notifications for the Sender if on, this is only used
-                        // to kick off the initial message exchange by draining the initial pipe
-                        if side == Direction::Sender {
-                            poll.reregister(
-                                &endpoint.stream,
-                                token,
-                                Ready::readable(),
-                                PollOpt::level(),
-                            )?;
-                        }
+                    // Pause or resume reading on either side, unless one is gone already
+                    if !done && endpoint.has_peer {
+                        update_interest(&poll, token, endpoint, peer)?;
+                        update_interest(&poll, peer_token, peer, endpoint)?;
                     }
 
                     log::debug!("[{:.6}] Handler finished. Done: {:?}", id, done);
@@ -325,14 +375,14 @@ fn main() -> Result<(), Box<dyn Error>> {
                     if done {
                         // There may still be some data in the Receiver's pipe, drain it
                         // before closing the peer connection. We must register for writeable
-                        // events in case the Receiver's socket is still blocking
-                        if side == Direction::Sender {
-                            match poll.reregister(
-                                &peer.stream,
-                                pair.receiver_token,
-                                Ready::writable(),
-                                PollOpt::edge(),
-                            ) {
+                        // events in case the Receiver's socket is still blocking.
+                        // A remaining Sender may be paused, resume it so that it notices.
+                        if endpoint.has_peer {
+                            let (interest, opts) = match side {
+                                Direction::Sender => (Ready::writable(), PollOpt::edge()),
+                                Direction::Receiver => (Ready::readable(), PollOpt::level()),
+                            };
+                            match poll.reregister(&peer.stream, peer_token, interest, opts) {
                                 Ok(_) => {}
                                 Err(e) => {
                                     log::error!("[{:.6}] Error: {:?}", id, e);
