@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1650714626626,
+  "lastUpdate": 1798396773935,
   "repoUrl": "https://github.com/landhb/portal",
   "entries": {
     "Mainline Benchmark Tracker": [
@@ -791,6 +791,90 @@ window.BENCHMARK_DATA = {
             "name": "larger-files/encrypt & send 500M",
             "value": 1190078686,
             "range": "± 8951955",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "12598313+landhb@users.noreply.github.com",
+            "name": "Bradley Landherr",
+            "username": "landhb"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b8205fa4dcfe84c3656973e98e7694edf742931d",
+          "message": "Update CI/CD (#18)\n\n* Fix CI: run the build on main and compile the lib tests\n\nThe default branch is main, but the workflow only ran for master. The nonce\ntest still called NonceSequence::next, which is now next_unique.\n\n* Fix the Ring backend and test it in CI\n\nIt still called NonceSequence::next, so it did not compile. Also replace the\nunmaintained toolchain action.\n\n* Benchmark the handshake and a transfer through the relay\n\nGive each size in the receive benchmark its own stream. They shared one, so\nrunning a single size failed.\n\n* Fix the coverage and benchmark workflows\n\nThey only ran for master. Coverage also pinned a tarpaulin build that needs\nOpenSSL 1.1. Track the Ring backend and binary sizes too, and fail when a\nbenchmark fails instead of storing partial results.",
+          "timestamp": "2026-12-27T12:14:00-06:00",
+          "tree_id": "de8aa416f6dff1c15238bca95347f5f8d2c753b2",
+          "url": "https://github.com/landhb/portal/commit/b8205fa4dcfe84c3656973e98e7694edf742931d"
+        },
+        "date": 1798396773167,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "handshake",
+            "value": 272848,
+            "range": "± 9134",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "receive & decrypt 100k",
+            "value": 111836,
+            "range": "± 525",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "receive & decrypt 1M",
+            "value": 914689,
+            "range": "± 3851",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "larger-files/receive & decrypt 100M",
+            "value": 95480901,
+            "range": "± 342702",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "larger-files/receive & decrypt 500M",
+            "value": 483836589,
+            "range": "± 10421498",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "encrypt & send 100k",
+            "value": 108041,
+            "range": "± 278",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "encrypt & send 1M",
+            "value": 1045671,
+            "range": "± 4239",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "larger-files/encrypt & send 100M",
+            "value": 116156577,
+            "range": "± 668329",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "larger-files/encrypt & send 500M",
+            "value": 582393551,
+            "range": "± 3131539",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "relay/transfer 100M",
+            "value": 220786128,
+            "range": "± 2892398",
             "unit": "ns/iter"
           }
         ]
