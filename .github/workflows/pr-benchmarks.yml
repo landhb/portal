@@ -1,16 +1,22 @@
 on: [pull_request]
 name: benchmark pull requests
+
+permissions:
+  contents: read
+  pull-requests: write # to post the comparison
+
 jobs:
   runBenchmark:
     name: run benchmark
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
 
-      - uses: boa-dev/criterion-compare-action@v3.0.0
+      - uses: boa-dev/criterion-compare-action@v3.2.4
         with:
-          # Needed. The name of the branch to compare with. This default uses the branch which is being pulled against
+          # The branch to compare with: the one the pull request targets
           branchName: ${{ github.base_ref }}
           token: ${{ secrets.GITHUB_TOKEN }}

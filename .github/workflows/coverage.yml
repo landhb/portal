@@ -1,38 +1,34 @@
-# This is a basic workflow to help you get started with Actions
-
 name: Coverage
 
-# Controls when the action will run. Triggers the workflow on push or pull request
-# events but only for the master branch
 on:
   push:
-    branches: [ master ]
+    branches: [ main ]
   pull_request:
-    branches: [ master ]
+    branches: [ main ]
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
+permissions:
+  contents: read
+  id-token: write # lets Codecov verify the upload without a stored token
+
 jobs:
   tarpaulin:
-      runs-on: ubuntu-latest
-      steps:
-        - name: Checkout repository
-          uses: actions/checkout@v2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
 
-        - name: Install stable toolchain
-          uses: actions-rs/toolchain@v1
-          with:
-            toolchain: stable
-            override: true
+      - name: Install cargo-tarpaulin
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-tarpaulin@0.39.0
 
-        - name: Run cargo-tarpaulin
-          uses: actions-rs/tarpaulin@v0.1
-          with:
-            version: '0.20.0'
-            args: '--lib --exclude-files benches/* --exclude-files tests.rs' 
+      - name: Run cargo-tarpaulin
+        run: cargo tarpaulin --lib --exclude-files 'benches/*' --exclude-files '*/tests.rs' --out Xml
 
-        - name: Upload to codecov.io
-          uses: codecov/codecov-action@v2
-          with:
-            file: ./cobertura.xml
-
-      
+      - name: Upload to codecov.io
+        uses: codecov/codecov-action@v7
+        with:
+          files: ./cobertura.xml
+          disable_search: true
+          use_oidc: true
+          fail_ci_if_error: true
