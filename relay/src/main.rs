@@ -10,9 +10,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs::OpenOptions;
+use std::net::SocketAddr;
 use std::rc::Rc;
 use std::sync::Mutex;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 use structopt::StructOpt;
 use threadpool::ThreadPool;
 
@@ -25,8 +26,10 @@ mod networking;
 extern crate env_logger;
 
 mod protocol;
+mod waiting;
 
 use protocol::register;
+use waiting::Waiting;
 
 // Some tokens to allow us to identify which event is for which socket.
 const SERVER: Token = Token(0);
@@ -146,19 +149,34 @@ fn main() -> Result<(), Box<dyn Error>> {
     let endpoints: Rc<RefCell<HashMap<String, EndpointPair>>> =
         Rc::new(RefCell::new(HashMap::new()));
 
+    // Connected clients that have not sent their request yet
+    let mut waiting: Waiting<(TcpStream, SocketAddr)> = Waiting::new();
+
     let mut unique_token = Token(CHANNEL.0 + 1);
 
     // Start an event loop.
     loop {
-        // Poll Mio for events, blocking until we get an event.
-        poll.poll(&mut events, None)?;
+        // Poll Mio for events, blocking until we get an event. While clients are
+        // waiting, also wake up regularly to drop those that waited too long.
+        let timeout = if waiting.is_empty() {
+            None
+        } else {
+            Some(Duration::from_secs(5))
+        };
+        poll.poll(&mut events, timeout)?;
+
+        let expired = waiting.expire(Instant::now());
+        if expired > 0 {
+            log::info!("Dropped {} connections that never sent a request", expired);
+        }
 
         // Process each event.
         for event in events.iter() {
             match event.token() {
                 /*
-                 * When receiving an incoming connection, use the threadpool to accept
-                 * Portal requests without blocking the main loop
+                 * Accept incoming connections, and wait in this loop until they send
+                 * their request. A client can take minutes to do that, for example
+                 * while its user types the passphrase.
                  */
                 SERVER => loop {
                     // If this is an event for the server, it means a connection
@@ -176,14 +194,14 @@ fn main() -> Result<(), Box<dyn Error>> {
 
                     log::debug!("[+] New connection from {:?}", addr);
 
-                    // TODO set RECV_TIMEO
-                    let tx_new = tx.clone();
-                    thread_pool.execute(move || match register(addr, connection, tx_new) {
-                        Ok(_) => {}
-                        Err(_e) => {
-                            log::error!("Error creating portal: {}", _e);
-                        }
-                    });
+                    let token = next(&mut unique_token);
+                    poll.register(&connection, token, Ready::readable(), PollOpt::level())?;
+                    if waiting
+                        .insert(token, (connection, addr), Instant::now())
+                        .is_some()
+                    {
+                        log::warn!("Too many idle connections, dropped the oldest");
+                    }
                 },
                 /*
                  * When a worker thread has completed pairing two peers, the EndpointPair
@@ -227,6 +245,20 @@ fn main() -> Result<(), Box<dyn Error>> {
                  * at this time we primarily use splice() to do that
                  */
                 token => {
+                    // A waiting client sent its request (or went away). Use the
+                    // threadpool to handle it without blocking the main loop
+                    if let Some((connection, addr)) = waiting.take(token) {
+                        poll.deregister(&connection)?;
+                        let tx_new = tx.clone();
+                        thread_pool.execute(move || match register(addr, connection, tx_new) {
+                            Ok(_) => {}
+                            Err(_e) => {
+                                log::error!("Error creating portal: {}", _e);
+                            }
+                        });
+                        continue;
+                    }
+
                     let mut ref_endpoints = endpoints.borrow_mut();
                     let lookup = id_lookup.borrow();
 

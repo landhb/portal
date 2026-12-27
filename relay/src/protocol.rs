@@ -22,18 +22,10 @@ pub fn register(
     mut connection: TcpStream,
     tx: mio_extras::channel::Sender<EndpointPair>,
 ) -> Result<(), Box<dyn Error>> {
+    // The event loop only calls this once there is something to read. If that
+    // turns out to be nothing, parsing below fails and the connection closes.
     let mut received_data = Vec::with_capacity(1024);
-    while received_data.is_empty() {
-        match networking::recv_generic(&mut connection, &mut received_data) {
-            Ok(v) if v < 0 => {
-                break; // done recieving
-            }
-            Ok(_) => {}
-            Err(_) => {
-                break;
-            }
-        }
-    }
+    networking::recv_generic(&mut connection, &mut received_data)?;
 
     log::trace!("[?] Received {:?} bytes", received_data.len());
 
